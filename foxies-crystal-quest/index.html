@@ -92,7 +92,7 @@
     <body>
         <canvas id="c"></canvas>
         <div id="ui">
-            <div class="highscore">High: Level <span id="high-lvl"></span> • EXP <span id="high-exp"></span> • Crystals <span id="high-crystals"></span></div>
+            <div class="highscore">High: Level <span id="high-lvl"></span> • Crystals <span id="high-crystals"></span></div>
             Level <span id="lvl">1</span> • EXP <span id="exp">0</span>/<span id="maxexp">180</span> • Crystals
             <span id="cry">0</span>
         </div>
@@ -171,7 +171,6 @@
             function setHighscore(highscore) {
                 if (!highscore) return;
                 document.getElementById("high-lvl").textContent = highscore.level;
-                document.getElementById("high-exp").textContent = highscore.exp;
                 document.getElementById("high-crystals").textContent = highscore.crystals;
             }
 
@@ -360,9 +359,8 @@
                     ctx.fillText(`${crystalsCount} Crystals`, w / 2, h / 2 + 70);
                     if (isNewHighscore) {
                         ctx.fillStyle = "#ff3333";
-                        ctx.font = isNarrow ? "bold 24px sans-serif" : "bold 28px sans-serif";
+                        ctx.font = isNarrow ? "bold 28px sans-serif" : "bold 30px sans-serif";
                         ctx.fillText("NEW HIGHSCORE", w / 2, 100)
-                        ctx.fillText(`Level ${level}, EXP ${exp}, Crystals ${crystalsCount}`, w / 2, 135);
                     }
                     ctx.fillStyle = "#ffccff";
                     if (isNarrow) {
@@ -500,8 +498,8 @@
                                         color: "#ff6666",
                                     });
                                 gameOver = true;
-                                if (crystalsCount && !highscore.exp || exp > highscore.exp) {
-                                    highscore = {level: level, exp: exp, crystals: crystalsCount};
+                                if (crystalsCount && (!highscore.crystals || crystalsCount > highscore.crystals)) {
+                                    highscore = {level: level, crystals: crystalsCount};
                                     setHighscore(highscore);
                                     isNewHighscore = true;
                                     localStorage.setItem("highscore", JSON.stringify(highscore));
