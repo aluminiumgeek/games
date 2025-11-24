@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Pixel Catcher</title>
+        <style>
+            body {
+                margin: 0;
+                overflow: hidden;
+                background: #222;
+                height: 100vh;
+                cursor: none;
+            }
+            canvas {
+                background: #222;
+                border: 1px solid #333;
+                box-shadow: 0 4px 20px #000;
+            }
+            .title {
+                position: absolute;
+                top: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                font: 2.5rem Arial;
+                color: #ff4081;
+                text-shadow: 0 0 15px #ff4081;
+            }
+	    @media screen and (max-width: 700px) {
+                .title {
+                    font-size: 25px;
+                    top: 5px;
+                }
+	    }
+        </style>
+    </head>
+    <body>
+        <div class="title">Pixel Catcher</div>
+        <canvas id="c"></canvas>
+        <script>
+            const canvas = document.getElementById("c");
+            const ctx = canvas.getContext("2d");
+            let w = (canvas.width = innerWidth);
+            let h = (canvas.height = innerHeight);
+            onresize = () => {
+                w = canvas.width = innerWidth;
+                h = canvas.height = innerHeight;
+            };
+
+            const DEFAULT_CURSOR_SIZE = 15;
+            let score = 0;
+            let cursorSize = DEFAULT_CURSOR_SIZE;
+            let mouse = { x: w / 2, y: h / 2 };
+            let rings = [];
+
+            onmousemove = (e) => {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            };
+            ["touchstart", "touchmove"].forEach((ev) => {
+                canvas.addEventListener(ev, (e) => {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    mouse.x = touch.clientX;
+                    mouse.y = touch.clientY;
+                });
+            });
+
+            class Thing {
+                constructor(isBomb = false, isJumpy = false) {
+                    this.isBomb = isBomb;
+                    this.isJumpy = isJumpy;
+                    this.hitCount = 0;
+                    this.x = Math.random() * w;
+                    this.y = -40;
+                    this.size = isBomb ? 16 : 6 + Math.random() * 8;
+                    this.vx = (Math.random() - 0.5) * 3.5;
+                    this.vy = isBomb ? 1.0 : 0.6 + Math.random() * 0.6;
+                    this.color = isBomb ? null : `hsl(${Math.random() * 360},85%,68%)`;
+                }
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.vy += 0.04;
+                }
+                offscreen() {
+                    return this.y > h + 60 || this.x < -60 || this.x > w + 60;
+                }
+                draw() {
+                    if (this.isBomb) {
+                        ctx.fillStyle = "#111";
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.size - 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = "#000";
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = "#f33";
+                        ctx.fillRect(this.x - 3, this.y - this.size - 2, 6, 12);
+                        ctx.fillStyle = "#ff0";
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y - this.size + 2, 3, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else {
+                        ctx.fillStyle = this.color;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        if (this.isJumpy && this.hitCount < 1) {
+                            ctx.save();
+                            ctx.strokeStyle = this.color;
+                            ctx.lineWidth = 2.5;
+                            ctx.setLineDash([4, 4]);
+                            ctx.lineDashOffset = -performance.now() / 100;
+                            ctx.beginPath();
+                            ctx.arc(this.x, this.y, this.size + 4, 0, Math.PI * 2);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.restore();
+                        }
+                    }
+                }
+            }
+
+            const falling = [];
+            let last = 0;
+
+            function spawn() {
+                if (performance.now() - last < 520) return;
+                last = performance.now();
+                const r = Math.random();
+                let isBomb = false,
+                    isJumpy = false;
+                if (r < 0.08) isBomb = true;
+                else if (r < 0.23) isJumpy = true;
+                falling.push(new Thing(isBomb, isJumpy));
+            }
+
+            function explodeRings() {
+                const extra = cursorSize - DEFAULT_CURSOR_SIZE;
+                const count = Math.min(120, extra);
+                if (!count) {
+                    alert("Game over!");
+                    window.location.reload();
+                }
+                for (let i = 0; i < count; i++) {
+                    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+                    const speed = 0.8 + Math.random() * 2.8;
+                    rings.push({
+                        x: mouse.x,
+                        y: mouse.y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        color: `hsl(${(i * 360) / count + 15},100%,62%)`,
+                        size: 6 + Math.random() * 7,
+                        life: 200,
+                    });
+                }
+                score = Math.max(0, score - Math.floor(extra / 1.8));
+                cursorSize = DEFAULT_CURSOR_SIZE;
+            }
+
+            function loop() {
+                ctx.fillStyle = "#222222";
+                ctx.fillRect(0, 0, w, h);
+
+                spawn();
+
+                for (let i = falling.length - 1; i >= 0; i--) {
+                    const o = falling[i];
+                    o.update();
+                    if (o.offscreen()) {
+                        falling.splice(i, 1);
+                        continue;
+                    }
+                    o.draw();
+                    const dist = Math.hypot(o.x - mouse.x, o.y - mouse.y);
+                    const rad = cursorSize + (o.isBomb ? 16 : o.size);
+                    if (dist < rad && !o.noCatch) {
+                        if (o.isBomb) {
+                            explodeRings();
+                            falling.splice(i, 1);
+                        } else if (o.isJumpy) {
+                            o.hitCount++;
+                            if (o.hitCount === 2) {
+                                score += 5;
+                                cursorSize++;
+                                falling.splice(i, 1);
+                            } else {
+                                o.vx = (Math.random() - 0.5) * 16;
+                                o.vy = -3;
+                                o.noCatch = true;
+                                o.bonus = true;
+                                setTimeout(
+                                    function (obj) {
+                                        obj.noCatch = false;
+                                    },
+                                    200,
+                                    o
+                                );
+                            }
+                        } else {
+                            score++;
+                            cursorSize++;
+                            falling.splice(i, 1);
+                        }
+                    }
+                }
+
+                for (let i = rings.length - 1; i >= 0; i--) {
+                    const r = rings[i];
+                    r.x += r.vx;
+                    r.y += r.vy;
+                    r.vy += 0.085;
+                    r.life--;
+                    if (r.life <= 0) {
+                        rings.splice(i, 1);
+                        continue;
+                    }
+                    ctx.globalAlpha = r.life / 200;
+                    ctx.fillStyle = r.color;
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, r.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, cursorSize * 2.4);
+                grad.addColorStop(0, "rgba(255,255,255,0.95)");
+                grad.addColorStop(0.35, "rgba(255,120,210,0.65)");
+                grad.addColorStop(1, "rgba(255,64,129,0)");
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(mouse.x, mouse.y, cursorSize * 2.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 24px Arial";
+                ctx.fillText(`Score: ${score}  Size: ${cursorSize}px`, 20, 55);
+
+                requestAnimationFrame(loop);
+            }
+            loop();
+        </script>
+    </body>
+</html>
+

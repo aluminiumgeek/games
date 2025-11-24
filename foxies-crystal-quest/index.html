@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Foxie's Crystal Quest</title>
+        <style>
+            body {
+                margin: 0;
+                background: #0d0d0d;
+                overflow: hidden;
+                font-family: sans-serif;
+            }
+            canvas {
+                display: block;
+            }
+            #ui {
+                position: absolute;
+                top: 10px;
+                left: 10px;
+                color: #ff99cc;
+                font-size: 14px;
+                background: rgba(0, 0, 0, 0.7);
+                padding: 10px;
+                border-radius: 8px;
+                pointer-events: none;
+            }
+            #ui .highscore {
+                color: #777;
+                margin-bottom: 5px;
+            }
+            #title {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                color: #ff99cc;
+                font-size: 48px;
+                text-align: center;
+                pointer-events: none;
+                text-shadow: 0 0 20px #ff3399;
+            }
+            #start {
+                position: absolute;
+                bottom: 40px;
+                left: 50%;
+                transform: translateX(-50%);
+                padding: 12px 30px;
+                background: #ff3399;
+                color: #000;
+                border: none;
+                border-radius: 30px;
+                font-size: 20px;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="c"></canvas>
+        <div id="ui">
+            <div class="highscore">High: Level <span id="high-lvl"></span> • EXP <span id="high-exp"></span></div>
+            Level <span id="lvl">1</span> • EXP <span id="exp">0</span>/<span id="maxexp">180</span> • Crystals
+            <span id="cry">0</span>
+        </div>
+        <div id="title">
+            Foxie's Crystal Quest<br /><small>use WASD + MOUSE • collect pink crystals • avoid red spirits</small>
+        </div>
+        <button id="start" onclick="start(true)">START</button>
+
+        <script>
+            const c = document.getElementById("c");
+            const ctx = c.getContext("2d");
+            let w,
+                h,
+                fox,
+                keys = {},
+                crystals = [],
+                enemies = [],
+                powerups = [],
+                particles = [],
+                level = 1,
+                exp = 0,
+                needExp = 180,
+                crystalsCount = 0,
+                levelUpTime = 0,
+                invulTime = 0,
+                gameStarted = false,
+                gameOver = false,
+                gameOverTime = 0,
+                highscore = localStorage.getItem("highscore") ? JSON.parse(localStorage.getItem("highscore")) : {},
+                audioCtx;
+
+            setHighscore(highscore);
+
+            function setHighscore(highscore) {
+                if (!highscore) return;
+                document.getElementById("high-lvl").textContent = highscore.level;
+                document.getElementById("high-exp").textContent = highscore.exp;
+            }
+
+            function playTone(freq, duration, type = "sine", vol = 0.1) {
+                if (!audioCtx) return;
+                const o = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                o.connect(g);
+                g.connect(audioCtx.destination);
+                o.frequency.value = freq;
+                o.type = type;
+                g.gain.setValueAtTime(vol, audioCtx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                o.start();
+                o.stop(audioCtx.currentTime + duration);
+            }
+            function playCrystal() {
+                [800, 900, 1000, 1100, 1200].forEach((f, i) =>
+                    setTimeout(() => playTone(f, 0.08, "sine", 0.15), i * 40)
+                );
+            }
+            function playSparkle() {
+                [659, 784, 880, 1046, 784].forEach((f, i) => setTimeout(() => playTone(f, 0.09, "sine", 0.17), i * 55));
+            }
+            function playLevelUp() {
+                [440, 523, 659, 784, 880].forEach((f, i) =>
+                    setTimeout(() => playTone(f, 0.12, "triangle", 0.2), i * 80)
+                );
+            }
+            function playDeath() {
+                playTone(100, 0.5, "sawtooth", 0.1);
+                setTimeout(() => playTone(60, 0.3, "sawtooth", 0.08), 100);
+            }
+
+            function resize() {
+                w = c.width = window.innerWidth;
+                h = c.height = window.innerHeight;
+            }
+            resize();
+            window.addEventListener("resize", resize);
+
+            const foxImg = new Image();
+            foxImg.src =
+                "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij48cmVjdCBmaWxsPSIjZmY2NjhhIiB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIzMiIvPjxjaXJjbGUgY3g9IjIwIiBjeT0iMjAiIHI9IjgiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI0NCIgY3k9IjIwIiByPSI4IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyOCIgcj0iNCIgZmlsbD0iIzAwMCIvPjxjaXJjbGUgY3g9IjQwIiBjeT0iMjgiIHI9IjQiIGZpbGw9IiMwMDAiLz48cGF0aCBkPSJNMTYgNDBMMjQgNTBsOCAtdjE2LTB6IiBmaWxsPSIjZmY5OTk5Ii8+PHBhdGggZD0iTTMyIDQwbDggMTBsOC0xMHYtMTZ6IiBmaWxsPSIjZmY5OTk5Ii8+PC9zdmc+";
+
+            // mouse + keys
+            window.addEventListener("mousemove", (e) => {
+                //if (fox && !gameOver) fox.angle = Math.atan2(e.clientY - fox.y, e.clientX - fox.x);
+            });
+            window.addEventListener("keydown", (e) => {
+                keys[e.key.toLowerCase()] = true;
+                if (e.key === " ") {
+                  if (gameStarted) {
+                    keys.restart = true;
+                  }
+                  else {
+                    start(true);
+                  }
+                }
+            });
+            window.addEventListener("keyup", (e) => {
+                delete keys[e.key.toLowerCase()];
+                if (e.key === " ") delete keys.restart;
+            });
+            window.addEventListener("click", () => {
+                if (gameOver) keys.restart = true;
+            });
+
+            function start(initial = false) {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                audioCtx.resume();
+                document.getElementById("title").style.display = "none";
+                document.getElementById("start").style.display = "none";
+                document.getElementById("ui").style.display = "block";
+                fox = { x: w / 2, y: h / 2, size: 40, speed: 3.0, angle: 0, powerTime: 0 };
+                crystals = [];
+                enemies = [];
+                powerups = [];
+                particles = [];
+                level = 1;
+                exp = 0;
+                needExp = 180;
+                crystalsCount = 0;
+                levelUpTime = 0;
+                invulTime = 0;
+                gameStarted = true;
+                gameOver = false;
+                gameOverTime = 0;
+                document.getElementById("lvl").textContent = 1;
+                document.getElementById("exp").textContent = 0;
+                document.getElementById("maxexp").textContent = 180;
+                document.getElementById("cry").textContent = 0;
+                keys = {};
+                spawnWave();
+                initial && requestAnimationFrame(loop);
+            }
+
+            function spawnWave() {
+                const margin = 80,
+                    minDist = 130,
+                    maxDist = Math.min(w, h) / 2.9;
+                const count = 8 + level * 3;
+                for (let i = 0; i < count; i++) {
+                    let x, y, a, d;
+                    do {
+                        a = Math.random() * Math.PI * 2;
+                        d = minDist + Math.random() * (maxDist - minDist);
+                        x = fox.x + Math.cos(a) * d;
+                        y = fox.y + Math.sin(a) * d;
+                    } while (x < margin || x > w - margin || y < margin || y > h - margin);
+                    crystals.push({ x, y, size: 20 + Math.random() * 15, phase: Math.random() * Math.PI * 2 });
+                }
+                const ecount = Math.max(3, level);
+                for (let i = 0; i < ecount; i++) {
+                    let a = Math.random() * Math.PI * 2,
+                        d = 160 + Math.random() * 220;
+                    enemies.push({
+                        x: fox.x + Math.cos(a) * d,
+                        y: fox.y + Math.sin(a) * d,
+                        speed: 0.9 + level * 0.14,
+                        size: 30,
+                        phase: Math.random() * Math.PI * 2,
+                    });
+                }
+                const pcount = Math.floor((level - 1) / 2);
+                for (let i = 0; i < pcount; i++) {
+                    let a = Math.random() * Math.PI * 2,
+                        d = minDist + Math.random() * (maxDist - minDist);
+                    powerups.push({
+                        x: fox.x + Math.cos(a) * d,
+                        y: fox.y + Math.sin(a) * d,
+                        size: 18,
+                        phase: Math.random() * Math.PI * 2,
+                    });
+                }
+            }
+
+            function loop() {
+                ctx.fillStyle = "#0d0d0d";
+                ctx.fillRect(0, 0, w, h);
+
+                if (gameOver) {
+                    gameOverTime++;
+                    const fade = 1 - Math.min(1, gameOverTime / 300);
+                    const shakeX = (Math.sin(gameOverTime * 0.2) * 8 + Math.sin(gameOverTime * 0.13) * 5) * fade;
+                    const shakeY = (Math.cos(gameOverTime * 0.17) * 6 + Math.sin(gameOverTime * 0.11) * 4) * fade;
+                    ctx.save();
+                    ctx.translate(shakeX, shakeY);
+
+                    // dead fox
+                    ctx.save();
+                    ctx.globalAlpha = 0.4 + 0.2 * Math.sin(gameOverTime * 0.3);
+                    ctx.translate(fox.x, fox.y);
+                    ctx.drawImage(foxImg, -fox.size / 2, -fox.size / 2, fox.size, fox.size);
+                    ctx.restore();
+
+                    // X eyes
+                    ctx.strokeStyle = "#ff3366";
+                    ctx.lineWidth = 6;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(fox.x - 15, fox.y - 12);
+                    ctx.lineTo(fox.x - 5, fox.y - 2);
+                    ctx.moveTo(fox.x - 5, fox.y - 12);
+                    ctx.lineTo(fox.x - 15, fox.y - 2);
+                    ctx.moveTo(fox.x + 15, fox.y - 12);
+                    ctx.lineTo(fox.x + 5, fox.y - 2);
+                    ctx.moveTo(fox.x + 5, fox.y - 12);
+                    ctx.lineTo(fox.x + 15, fox.y - 2);
+                    ctx.stroke();
+
+                    // text
+                    ctx.fillStyle = "#ff6699";
+                    ctx.shadowColor = "#ff3366";
+                    ctx.shadowBlur = 40;
+                    ctx.font = "bold 80px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText("GAME OVER", w / 2, h / 2 - 80);
+                    ctx.shadowBlur = 20;
+                    ctx.fillStyle = "#ff99cc";
+                    ctx.font = "bold 36px sans-serif";
+                    ctx.fillText(`Level ${level}`, w / 2, h / 2 + 20);
+                    ctx.fillText(`${crystalsCount} Crystals`, w / 2, h / 2 + 70);
+                    ctx.fillStyle = "#ffccff";
+                    ctx.font = "bold 28px sans-serif";
+                    ctx.fillText("SPACE or CLICK to Restart", w / 2, h / 2 + 140);
+                    ctx.restore();
+
+                    if (keys.restart) {
+                        keys.restart = false;
+                        start();
+                    }
+                } else {
+                    if (fox.powerTime > 0) fox.powerTime--;
+                    const speedMult = fox.powerTime > 0 ? 1.45 : 1;
+
+                    // movement
+                    if (levelUpTime <= 0) {
+                        let vx = 0,
+                            vy = 0;
+                        if (keys["w"] || keys["arrowup"]) vy -= 1;
+                        if (keys["s"] || keys["arrowdown"]) vy += 1;
+                        if (keys["a"] || keys["arrowleft"]) vx -= 1;
+                        if (keys["d"] || keys["arrowright"]) vx += 1;
+                        if (vx || vy) {
+                            const len = Math.hypot(vx, vy);
+                            fox.x += (vx / len) * fox.speed * speedMult;
+                            fox.y += (vy / len) * fox.speed * speedMult;
+                        }
+                        fox.x = Math.max(fox.size, Math.min(w - fox.size, fox.x));
+                        fox.y = Math.max(fox.size, Math.min(h - fox.size, fox.y));
+                    }
+
+                    // draw fox
+                    ctx.save();
+                    ctx.translate(fox.x, fox.y + Math.sin(Date.now() / 200) * 3);
+                    ctx.rotate(fox.angle);
+                    if (fox.powerTime > 0) {
+                        ctx.shadowColor = "#ffdd99";
+                        ctx.shadowBlur = 30 + Math.sin(Date.now() / 150) * 8;
+                    }
+                    ctx.drawImage(foxImg, -fox.size / 2, -fox.size / 2, fox.size, fox.size);
+                    ctx.restore();
+
+                    // crystals
+                    crystals = crystals.filter((cr) => {
+                        const pulse = 0.93 + 0.12 * Math.sin(Date.now() / 600 + cr.phase);
+                        ctx.save();
+                        ctx.translate(cr.x, cr.y);
+                        ctx.scale(pulse, pulse);
+                        ctx.shadowColor = "#ff99cc";
+                        ctx.shadowBlur = 25;
+                        ctx.fillStyle = "#ff3399";
+                        ctx.beginPath();
+                        ctx.arc(0, 0, cr.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                        if (levelUpTime <= 0 && Math.hypot(fox.x - cr.x, fox.y - cr.y) < fox.size / 2 + cr.size) {
+                            crystalsCount++;
+                            exp += 7 + level;
+                            playCrystal();
+                            for (let i = 0; i < 15; i++)
+                                particles.push({
+                                    x: cr.x,
+                                    y: cr.y,
+                                    vx: Math.random() * 10 - 5,
+                                    vy: Math.random() * 10 - 5,
+                                    life: 30,
+                                    maxLife: 30,
+                                    color: "#ff99ff",
+                                });
+                            return false;
+                        }
+                        return true;
+                    });
+
+                    // powerups
+                    powerups = powerups.filter((pu) => {
+                        const pulse = 0.9 + 0.18 * Math.sin(Date.now() / 500 + pu.phase);
+                        ctx.save();
+                        ctx.translate(pu.x, pu.y);
+                        ctx.scale(pulse, pulse);
+                        ctx.shadowColor = "#ffdd88";
+                        ctx.shadowBlur = 30;
+                        ctx.fillStyle = "#ffcc44";
+                        ctx.beginPath();
+                        ctx.arc(0, 0, pu.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                        if (levelUpTime <= 0 && Math.hypot(fox.x - pu.x, fox.y - pu.y) < fox.size / 2 + pu.size) {
+                            exp += 30 + level * 3;
+                            fox.powerTime = 360;
+                            playSparkle();
+                            for (let i = 0; i < 20; i++)
+                                particles.push({
+                                    x: pu.x,
+                                    y: pu.y,
+                                    vx: Math.random() * 12 - 6,
+                                    vy: Math.random() * 12 - 6,
+                                    life: 35,
+                                    maxLife: 35,
+                                    color: "#ffdd88",
+                                });
+                            return false;
+                        }
+                        return true;
+                    });
+
+                    // enemies
+                    if (levelUpTime <= 0) {
+                        enemies.forEach((en) => {
+                            const dx = en.x - fox.x,
+                                dy = en.y - fox.y,
+                                dist = Math.hypot(dx, dy) || 1;
+                            en.x -= (dx / dist) * en.speed;
+                            en.y -= (dy / dist) * en.speed;
+                            if (dist < fox.size / 2 + en.size && invulTime <= 0) {
+                                playDeath();
+                                for (let i = 0; i < 80; i++)
+                                    particles.push({
+                                        x: fox.x,
+                                        y: fox.y,
+                                        vx: Math.random() * 30 - 15,
+                                        vy: Math.random() * 30 - 15,
+                                        life: 60,
+                                        maxLife: 60,
+                                        color: "#ff6666",
+                                    });
+                                gameOver = true;
+                                console.log(highscore.exp, exp);
+                                if (!highscore.exp || exp > highscore.exp) {
+                                    highscore = {level: level, exp: exp};
+                                    setHighscore(highscore);
+                                    localStorage.setItem("highscore", JSON.stringify(highscore));
+                                }
+                                document.getElementById("ui").style.display = "none";
+                            }
+                        });
+                    }
+                    enemies.forEach((en) => {
+                        const pulse = 0.96 + 0.07 * Math.sin(Date.now() / 750 + en.phase);
+                        ctx.save();
+                        ctx.translate(en.x, en.y);
+                        ctx.scale(pulse, pulse);
+                        ctx.shadowColor = "#ff3366";
+                        ctx.shadowBlur = 15;
+                        ctx.fillStyle = "#ff3366";
+                        ctx.beginPath();
+                        ctx.arc(0, 0, en.size, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    });
+
+                    if (invulTime > 0) invulTime--;
+                    if (exp >= needExp) {
+                        level++;
+                        exp -= needExp;
+                        needExp = Math.floor(needExp * 1.85);
+                        fox.speed += 0.4;
+                        levelUpTime = 120;
+                        invulTime = 120;
+                        document.getElementById("lvl").textContent = level;
+                        playLevelUp();
+                        spawnWave();
+                        for (let i = 0; i < 50; i++)
+                            particles.push({
+                                x: fox.x,
+                                y: fox.y,
+                                vx: Math.random() * 20 - 10,
+                                vy: Math.random() * 20 - 10,
+                                life: 40,
+                                maxLife: 40,
+                                color: "#ffff99",
+                            });
+                    }
+                    if (levelUpTime > 0) {
+                        levelUpTime--;
+                        const a = Math.sin((1 - levelUpTime / 120) * Math.PI) ** 0.6;
+                        ctx.save();
+                        ctx.globalAlpha = a;
+                        ctx.fillStyle = "#ffff88";
+                        ctx.shadowColor = "#ffff88";
+                        ctx.shadowBlur = 50;
+                        ctx.font = "bold " + (48 + 24 * a) + "px sans-serif";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText("LEVEL UP!", w / 2, h / 2 - 30);
+                        ctx.font = "bold 32px sans-serif";
+                        ctx.fillText(`Level ${level}`, w / 2, h / 2 + 40);
+                        ctx.restore();
+                    }
+                    if (crystals.length === 0) {
+                        exp += 18 + level * 2;
+                        for (let i = 0; i < 40; i++)
+                            particles.push({
+                                x: fox.x + (Math.random() - 0.5) * 120,
+                                y: fox.y + (Math.random() - 0.5) * 120,
+                                vx: (Math.random() - 0.5) * 10,
+                                vy: (Math.random() - 0.5) * 10,
+                                life: 40,
+                                maxLife: 40,
+                                color: "#ffccff",
+                            });
+                        spawnWave();
+                    }
+
+                    document.getElementById("exp").textContent = exp;
+                    document.getElementById("maxexp").textContent = needExp;
+                    document.getElementById("cry").textContent = crystalsCount;
+                }
+
+                // particles
+                particles = particles.filter((p) => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life--;
+                    const a = Math.floor((p.life / p.maxLife) * 255)
+                        .toString(16)
+                        .padStart(2, "0");
+                    ctx.fillStyle = p.color.substring(0, 7) + a;
+                    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+                    return p.life > 0;
+                });
+
+                requestAnimationFrame(loop);
+            }
+        </script>
+    </body>
+</html>
