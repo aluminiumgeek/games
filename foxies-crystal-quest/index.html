@@ -57,16 +57,29 @@
     <body>
         <canvas id="c"></canvas>
         <div id="ui">
-            <div class="highscore">High: Level <span id="high-lvl"></span> • EXP <span id="high-exp"></span></div>
+            <div class="highscore">High: Level <span id="high-lvl"></span> • EXP <span id="high-exp"></span> • Crystals <span id="high-crystals"></span></div>
             Level <span id="lvl">1</span> • EXP <span id="exp">0</span>/<span id="maxexp">180</span> • Crystals
             <span id="cry">0</span>
         </div>
         <div id="title">
-            Foxie's Crystal Quest<br /><small>use WASD + MOUSE • collect pink crystals • avoid red spirits</small>
+            Foxie's Crystal Quest<br /><small>use WASD or arrows • collect pink crystals • avoid red spirits</small>
         </div>
         <button id="start" onclick="start(true)">START</button>
 
         <script>
+            const foxImage = `<svg width="64" height="64" viewBox="40 30 120 140" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="100" cy="100" r="70" fill="#ff8c00"/>
+  <path d="M60 50 L80 80 L100 60 Z" fill="#ff8c00"/>
+  <path d="M140 50 L120 80 L100 60 Z" fill="#ff8c00"/>
+  <path d="M70 60 L85 75 L90 65 Z" fill="#ffc0cb"/>
+  <path d="M130 60 L115 75 L110 65 Z" fill="#ffc0cb"/>
+  <circle cx="80" cy="90" r="12" fill="black"/>
+  <circle cx="120" cy="90" r="12" fill="black"/>
+  <circle cx="84" cy="86" r="4" fill="white"/>
+  <circle cx="124" cy="86" r="4" fill="white"/>
+  <ellipse cx="100" cy="115" rx="28" ry="20" fill="white"/>
+  <circle cx="100" cy="125" r="8" fill="black"/>
+</svg>`;
             const c = document.getElementById("c");
             const ctx = c.getContext("2d");
             let w,
@@ -86,6 +99,7 @@
                 gameStarted = false,
                 gameOver = false,
                 gameOverTime = 0,
+                isNewHighscore = false,
                 highscore = localStorage.getItem("highscore") ? JSON.parse(localStorage.getItem("highscore")) : {},
                 audioCtx;
 
@@ -95,6 +109,7 @@
                 if (!highscore) return;
                 document.getElementById("high-lvl").textContent = highscore.level;
                 document.getElementById("high-exp").textContent = highscore.exp;
+                document.getElementById("high-crystals").textContent = highscore.crystals;
             }
 
             function playTone(freq, duration, type = "sine", vol = 0.1) {
@@ -137,7 +152,7 @@
 
             const foxImg = new Image();
             foxImg.src =
-                "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij48cmVjdCBmaWxsPSIjZmY2NjhhIiB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIzMiIvPjxjaXJjbGUgY3g9IjIwIiBjeT0iMjAiIHI9IjgiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI0NCIgY3k9IjIwIiByPSI4IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyOCIgcj0iNCIgZmlsbD0iIzAwMCIvPjxjaXJjbGUgY3g9IjQwIiBjeT0iMjgiIHI9IjQiIGZpbGw9IiMwMDAiLz48cGF0aCBkPSJNMTYgNDBMMjQgNTBsOCAtdjE2LTB6IiBmaWxsPSIjZmY5OTk5Ii8+PHBhdGggZD0iTTMyIDQwbDggMTBsOC0xMHYtMTZ6IiBmaWxsPSIjZmY5OTk5Ii8+PC9zdmc+";
+                "data:image/svg+xml;base64," + btoa(foxImage);
 
             // mouse + keys
             window.addEventListener("mousemove", (e) => {
@@ -182,6 +197,7 @@
                 gameStarted = true;
                 gameOver = false;
                 gameOverTime = 0;
+                isNewHighscore = false;
                 document.getElementById("lvl").textContent = 1;
                 document.getElementById("exp").textContent = 0;
                 document.getElementById("maxexp").textContent = 180;
@@ -278,6 +294,11 @@
                     ctx.font = "bold 36px sans-serif";
                     ctx.fillText(`Level ${level}`, w / 2, h / 2 + 20);
                     ctx.fillText(`${crystalsCount} Crystals`, w / 2, h / 2 + 70);
+                    if (isNewHighscore) {
+                        ctx.fillStyle = "#ff3333";
+                        ctx.font = "bold 28px sans-serif"
+                        ctx.fillText(`NEW HIGHSCORE: Level ${level}, EXP ${exp}, Crystals ${crystalsCount}`, w / 2, 100);
+                    }
                     ctx.fillStyle = "#ffccff";
                     ctx.font = "bold 28px sans-serif";
                     ctx.fillText("SPACE or CLICK to Restart", w / 2, h / 2 + 140);
@@ -405,9 +426,10 @@
                                     });
                                 gameOver = true;
                                 console.log(highscore.exp, exp);
-                                if (!highscore.exp || exp > highscore.exp) {
-                                    highscore = {level: level, exp: exp};
+                                if (crystalsCount && !highscore.exp || exp > highscore.exp) {
+                                    highscore = {level: level, exp: exp, crystals: crystalsCount};
                                     setHighscore(highscore);
+                                    isNewHighscore = true;
                                     localStorage.setItem("highscore", JSON.stringify(highscore));
                                 }
                                 document.getElementById("ui").style.display = "none";
