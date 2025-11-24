@@ -26,12 +26,12 @@
                 color: #ff4081;
                 text-shadow: 0 0 15px #ff4081;
             }
-	    @media screen and (max-width: 700px) {
+	        @media screen and (max-width: 700px) {
                 .title {
                     font-size: 25px;
-                    top: 5px;
+                    top: 8px;
                 }
-	    }
+	        }
         </style>
     </head>
     <body>
@@ -237,7 +237,7 @@
 
                 ctx.fillStyle = "#fff";
                 ctx.font = "bold 24px Arial";
-                ctx.fillText(`Score: ${score}  Size: ${cursorSize}px`, 20, 55);
+                ctx.fillText(`Score: ${score}  Size: ${cursorSize}px`, 20, 67);
 
                 requestAnimationFrame(loop);
             }
