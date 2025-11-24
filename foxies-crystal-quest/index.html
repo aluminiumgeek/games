@@ -2,6 +2,7 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Foxie's Crystal Quest</title>
         <style>
             body {
@@ -39,6 +40,9 @@
                 pointer-events: none;
                 text-shadow: 0 0 20px #ff3399;
             }
+            #title .mobile {
+                display: none;
+            }
             #start {
                 position: absolute;
                 bottom: 40px;
@@ -52,6 +56,37 @@
                 font-size: 20px;
                 cursor: pointer;
             }
+            #joystick {
+                position: fixed;
+                left: 50%;
+                transform: translateX(-50%);
+                bottom: 10px;
+                width: 100px;
+                height: 100px;
+                background: rgba(255, 255, 255, 0.2);
+                border-radius: 50%;
+                display: none;
+            }
+            #joystick:active, #joystick:hover {
+                background: rgba(255, 255, 255, 0.3) !important;
+            }
+
+            @media screen and (max-width: 600px) {
+                #start {
+                    font-size: 50px!important;
+                    bottom: 100px;
+                }
+                #title {
+                    font-size: 30px;
+                    width: 80dvw;
+                }
+                #title .pc {
+                    display: none;
+                }
+                #title .mobile {
+                    display: block;
+                }
+            }
         </style>
     </head>
     <body>
@@ -62,11 +97,39 @@
             <span id="cry">0</span>
         </div>
         <div id="title">
-            Foxie's Crystal Quest<br /><small>use WASD or arrows • collect pink crystals • avoid red spirits</small>
+            Foxie's Crystal Quest<br/>
+            <small class="pc">use WASD or arrows • collect pink crystals • avoid red spirits</small>
+            <small class="mobile"><br/>Use the joystick at the bottom of the screen<br/>Collect pink crystals • avoid red spirits</small>
         </div>
         <button id="start" onclick="start(true)">START</button>
+        <div id="joystick"></div>
 
         <script>
+            const isNarrow = window.innerWidth <= 600;
+            const joy = document.getElementById('joystick');
+            let joyActive = false;
+            let joyX = 0, joyY = 0;
+
+            joy.addEventListener('touchstart', e => {
+                joyActive = true;
+                e.preventDefault();
+            });
+            joy.addEventListener('touchmove', e => {
+                if (!joyActive) return;
+                const rect = joy.getBoundingClientRect();
+                const touch = e.touches[0];
+                joyX = (touch.clientX - rect.left - 50) / 50;  // -1 to +1
+                joyY = (touch.clientY - rect.top - 50) / 50;
+                joyX = Math.max(-1, Math.min(1, joyX));
+                joyY = Math.max(-1, Math.min(1, joyY));
+                console.log(joyX, joyY);
+                e.preventDefault();
+            });
+            joy.addEventListener('touchend', () => {
+                joyActive = false;
+                joyX = 0; joyY = 0;
+            });
+
             const foxImage = `<svg width="64" height="64" viewBox="40 30 120 140" xmlns="http://www.w3.org/2000/svg">
   <circle cx="100" cy="100" r="70" fill="#ff8c00"/>
   <path d="M60 50 L80 80 L100 60 Z" fill="#ff8c00"/>
@@ -154,10 +217,6 @@
             foxImg.src =
                 "data:image/svg+xml;base64," + btoa(foxImage);
 
-            // mouse + keys
-            window.addEventListener("mousemove", (e) => {
-                //if (fox && !gameOver) fox.angle = Math.atan2(e.clientY - fox.y, e.clientX - fox.x);
-            });
             window.addEventListener("keydown", (e) => {
                 keys[e.key.toLowerCase()] = true;
                 if (e.key === " ") {
@@ -205,6 +264,11 @@
                 keys = {};
                 spawnWave();
                 initial && requestAnimationFrame(loop);
+
+                // Show joystick only on mobile
+                if ('ontouchstart' in window) {
+                    document.getElementById('joystick').style.display = 'block';
+                }
             }
 
             function spawnWave() {
@@ -285,23 +349,29 @@
                     ctx.fillStyle = "#ff6699";
                     ctx.shadowColor = "#ff3366";
                     ctx.shadowBlur = 40;
-                    ctx.font = "bold 80px sans-serif";
+                    ctx.font = isNarrow ? "bold 50px sans-serif" : "bold 80px sans-serif";
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
                     ctx.fillText("GAME OVER", w / 2, h / 2 - 80);
                     ctx.shadowBlur = 20;
                     ctx.fillStyle = "#ff99cc";
-                    ctx.font = "bold 36px sans-serif";
+                    ctx.font = isNarrow ? "bold 30px sans-serif" : "bold 36px sans-serif";
                     ctx.fillText(`Level ${level}`, w / 2, h / 2 + 20);
                     ctx.fillText(`${crystalsCount} Crystals`, w / 2, h / 2 + 70);
                     if (isNewHighscore) {
                         ctx.fillStyle = "#ff3333";
-                        ctx.font = "bold 28px sans-serif"
-                        ctx.fillText(`NEW HIGHSCORE: Level ${level}, EXP ${exp}, Crystals ${crystalsCount}`, w / 2, 100);
+                        ctx.font = isNarrow ? "bold 24px sans-serif" : "bold 28px sans-serif";
+                        ctx.fillText("NEW HIGHSCORE", w / 2, 100)
+                        ctx.fillText(`Level ${level}, EXP ${exp}, Crystals ${crystalsCount}`, w / 2, 135);
                     }
                     ctx.fillStyle = "#ffccff";
-                    ctx.font = "bold 28px sans-serif";
-                    ctx.fillText("SPACE or CLICK to Restart", w / 2, h / 2 + 140);
+                    if (isNarrow) {
+                        ctx.font = "bold 24px sans-serif";
+                        ctx.fillText("TAP to Restart", w / 2, h / 2 + 140);
+                    } else {
+                        ctx.font = "bold 28px sans-serif";
+                        ctx.fillText("SPACE or CLICK to Restart", w / 2, h / 2 + 140);
+                    }
                     ctx.restore();
 
                     if (keys.restart) {
@@ -320,6 +390,11 @@
                         if (keys["s"] || keys["arrowdown"]) vy += 1;
                         if (keys["a"] || keys["arrowleft"]) vx -= 1;
                         if (keys["d"] || keys["arrowright"]) vx += 1;
+
+                        // touchscreen movement
+                        if (Math.abs(joyX) > 0.2) vx += joyX;
+                        if (Math.abs(joyY) > 0.2) vy += joyY;
+
                         if (vx || vy) {
                             const len = Math.hypot(vx, vy);
                             fox.x += (vx / len) * fox.speed * speedMult;
@@ -425,7 +500,6 @@
                                         color: "#ff6666",
                                     });
                                 gameOver = true;
-                                console.log(highscore.exp, exp);
                                 if (crystalsCount && !highscore.exp || exp > highscore.exp) {
                                     highscore = {level: level, exp: exp, crystals: crystalsCount};
                                     setHighscore(highscore);
