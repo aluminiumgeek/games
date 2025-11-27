@@ -116,6 +116,7 @@
 
 
         <script>
+            const GAME_SPEED = 1.5; // adjust this to make the game faster or slower (e.g. 1.2 for 20% faster)
             const isNarrow = window.innerWidth <= 600;
 
             /** Mobile controls **/
@@ -366,12 +367,18 @@
                 }
             }
 
+            let lastTime = performance.now();
+
             function loop() {
+                const now = performance.now();
+                const dt = ((now - lastTime) / 16.667) * GAME_SPEED;
+                lastTime = now;
+
                 ctx.fillStyle = "#0d0d0d";
                 ctx.fillRect(0, 0, w, h);
 
                 if (gameOver) {
-                    gameOverTime++;
+                    gameOverTime += dt;
                     const fade = 1 - Math.min(1, gameOverTime / 300);
                     const shakeX = (Math.sin(gameOverTime * 0.2) * 8 + Math.sin(gameOverTime * 0.13) * 5) * fade;
                     const shakeY = (Math.cos(gameOverTime * 0.17) * 6 + Math.sin(gameOverTime * 0.11) * 4) * fade;
@@ -433,7 +440,7 @@
                         start();
                     }
                 } else {
-                    if (fox.powerTime > 0) fox.powerTime--;
+                    if (fox.powerTime > 0) fox.powerTime -= dt;
                     const speedMult = fox.powerTime > 0 ? 1.45 : 1;
 
                     // movement
@@ -451,8 +458,8 @@
 
                         if (vx || vy) {
                             const len = Math.hypot(vx, vy);
-                            fox.x += (vx / len) * fox.speed * speedMult;
-                            fox.y += (vy / len) * fox.speed * speedMult;
+                            fox.x += (vx / len) * fox.speed * speedMult * dt;
+                            fox.y += (vy / len) * fox.speed * speedMult * dt;
                         }
                         fox.x = Math.max(fox.size, Math.min(w - fox.size, fox.x));
                         fox.y = Math.max(fox.size, Math.min(h - fox.size, fox.y));
@@ -539,8 +546,8 @@
                             const dx = en.x - fox.x,
                                 dy = en.y - fox.y,
                                 dist = Math.hypot(dx, dy) || 1;
-                            en.x -= (dx / dist) * en.speed;
-                            en.y -= (dy / dist) * en.speed;
+                            en.x -= (dx / dist) * en.speed * dt;
+                            en.y -= (dy / dist) * en.speed * dt;
                             if (dist < fox.size / 2 + en.size && invulTime <= 0) {
                                 playDeath();
                                 for (let i = 0; i < 80; i++)
@@ -578,7 +585,7 @@
                         ctx.restore();
                     });
 
-                    if (invulTime > 0) invulTime--;
+                    if (invulTime > 0) invulTime -= dt;
                     if (exp >= needExp) {
                         level++;
                         exp -= needExp;
@@ -601,7 +608,7 @@
                             });
                     }
                     if (levelUpTime > 0) {
-                        levelUpTime--;
+                        levelUpTime -= dt;
                         const a = Math.sin((1 - levelUpTime / 120) * Math.PI) ** 0.6;
                         ctx.save();
                         ctx.globalAlpha = a;
@@ -638,9 +645,9 @@
 
                 // particles
                 particles = particles.filter((p) => {
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    p.life--;
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
                     const a = Math.floor((p.life / p.maxLife) * 255)
                         .toString(16)
                         .padStart(2, "0");
