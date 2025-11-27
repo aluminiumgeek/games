@@ -56,19 +56,30 @@
                 font-size: 20px;
                 cursor: pointer;
             }
-            #joystick {
+            .joystick-base {
                 position: fixed;
-                left: 50%;
-                transform: translateX(-50%);
-                bottom: 10px;
                 width: 100px;
                 height: 100px;
-                background: rgba(255, 255, 255, 0.2);
+                background: rgba(255, 255, 255, 0.15);
+                border: 2px solid rgba(255, 255, 255, 0.3);
                 border-radius: 50%;
                 display: none;
+                pointer-events: none; /* Let touches pass through to body */
+                transform: translate(-50%, -50%); /* Center on coordinates */
+                z-index: 100;
             }
-            #joystick:active, #joystick:hover {
-                background: rgba(255, 255, 255, 0.3) !important;
+            .joystick-knob {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                width: 40px;
+                height: 40px;
+                background: rgba(255, 255, 255, 0.5);
+                border-radius: 50%;
+                transform: translate(-50%, -50%);
+                margin-left: -20px;
+                margin-top: -20px;
+                box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
             }
 
             @media screen and (max-width: 600px) {
@@ -99,36 +110,86 @@
         <div id="title">
             Foxie's Crystal Quest<br/>
             <small class="pc">use WASD or arrows • collect pink crystals • avoid red spirits</small>
-            <small class="mobile"><br/>Use the joystick at the bottom of the screen<br/>Collect pink crystals • avoid red spirits</small>
+            <small class="mobile"><br/>Touch and drag anywhere to move<br/>Collect pink crystals • avoid red spirits</small>
         </div>
         <button id="start" onclick="start(true)">START</button>
-        <div id="joystick"></div>
+
 
         <script>
             const isNarrow = window.innerWidth <= 600;
-            const joy = document.getElementById('joystick');
+
+            /** Mobile controls **/
             let joyActive = false;
+            let joyStartX = 0, joyStartY = 0;
             let joyX = 0, joyY = 0;
 
-            joy.addEventListener('touchstart', e => {
+            // Create joystick elements dynamically
+            const joyBase = document.createElement('div');
+            joyBase.className = 'joystick-base';
+            document.body.appendChild(joyBase);
+
+            const joyKnob = document.createElement('div');
+            joyKnob.className = 'joystick-knob';
+            joyBase.appendChild(joyKnob);
+
+            const touchZone = document.body; // Listen on the whole body
+
+            touchZone.addEventListener('touchstart', e => {
+                // Only activate if not touching a button (like start)
+                if (e.target.tagName === 'BUTTON') return;
+
                 joyActive = true;
-                e.preventDefault();
-            });
-            joy.addEventListener('touchmove', e => {
+                const touch = e.changedTouches[0];
+                joyStartX = touch.clientX;
+                joyStartY = touch.clientY;
+
+                // Position base
+                joyBase.style.display = 'block';
+                joyBase.style.left = joyStartX + 'px';
+                joyBase.style.top = joyStartY + 'px';
+                joyKnob.style.transform = `translate(0px, 0px)`;
+
+                joyX = 0;
+                joyY = 0;
+            }, {passive: false});
+
+            touchZone.addEventListener('touchmove', e => {
                 if (!joyActive) return;
-                const rect = joy.getBoundingClientRect();
-                const touch = e.touches[0];
-                joyX = (touch.clientX - rect.left - 50) / 50;  // -1 to +1
-                joyY = (touch.clientY - rect.top - 50) / 50;
-                joyX = Math.max(-1, Math.min(1, joyX));
-                joyY = Math.max(-1, Math.min(1, joyY));
-                console.log(joyX, joyY);
                 e.preventDefault();
-            });
-            joy.addEventListener('touchend', () => {
+
+                const touch = e.touches[0];
+
+                const deltaX = touch.clientX - joyStartX;
+                const deltaY = touch.clientY - joyStartY;
+                const dist = Math.hypot(deltaX, deltaY);
+                const maxDist = 50; // Joystick radius
+
+                const angle = Math.atan2(deltaY, deltaX);
+                const clampDist = Math.min(dist, maxDist);
+
+                const knobX = Math.cos(angle) * clampDist;
+                const knobY = Math.sin(angle) * clampDist;
+
+                joyKnob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+
+                joyX = knobX / maxDist;
+                joyY = knobY / maxDist;
+            }, {passive: false});
+
+            touchZone.addEventListener('touchend', () => {
                 joyActive = false;
-                joyX = 0; joyY = 0;
+                joyX = 0;
+                joyY = 0;
+                joyBase.style.display = 'none';
             });
+
+            touchZone.addEventListener('touchcancel', () => {
+                joyActive = false;
+                joyX = 0;
+                joyY = 0;
+                joyBase.style.display = 'none';
+            });
+            /** END Mobile controls **/
 
             const foxImage = `<svg width="64" height="64" viewBox="40 30 120 140" xmlns="http://www.w3.org/2000/svg">
   <circle cx="100" cy="100" r="70" fill="#ff8c00"/>
@@ -263,11 +324,6 @@
                 keys = {};
                 spawnWave();
                 initial && requestAnimationFrame(loop);
-
-                // Show joystick only on mobile
-                if ('ontouchstart' in window) {
-                    document.getElementById('joystick').style.display = 'block';
-                }
             }
 
             function spawnWave() {
@@ -390,8 +446,8 @@
                         if (keys["d"] || keys["arrowright"]) vx += 1;
 
                         // touchscreen movement
-                        if (Math.abs(joyX) > 0.2) vx += joyX;
-                        if (Math.abs(joyY) > 0.2) vy += joyY;
+                        if (Math.abs(joyX) > 0.1) vx += joyX;
+                        if (Math.abs(joyY) > 0.1) vy += joyY;
 
                         if (vx || vy) {
                             const len = Math.hypot(vx, vy);
